@@ -10,6 +10,49 @@ const pad = v => String(v).padStart(2, '0')
 function hoy() { return new Date() }
 function fechaLocal(d = hoy()) { return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}` }
 function horaLocal(d = hoy())  { return `${pad(d.getHours())}:${pad(d.getMinutes())}` }
+function calcularTiempoDesdeRegistro(fecha) {
+  const inicio = new Date(`${fecha}T00:00:00Z`)
+  const fin = new Date(`${fechaLocal()}T00:00:00Z`)
+  if (Number.isNaN(inicio.getTime()) || inicio.toISOString().slice(0, 10) !== fecha) return null
+
+  const diaMs = 24 * 60 * 60 * 1000
+  const diasTotales = Math.floor((fin - inicio) / diaMs)
+  if (diasTotales < 0) return { futuro: true }
+
+  const inicioAnio = inicio.getUTCFullYear()
+  const inicioMes = inicio.getUTCMonth()
+  const inicioDia = inicio.getUTCDate()
+  let meses = (fin.getUTCFullYear() - inicioAnio) * 12 + fin.getUTCMonth() - inicioMes
+  const fechaConMeses = cantidad => {
+    const mesTotal = inicioAnio * 12 + inicioMes + cantidad
+    const anio = Math.floor(mesTotal / 12)
+    const mes = mesTotal % 12
+    const ultimoDia = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate()
+    return Date.UTC(anio, mes, Math.min(inicioDia, ultimoDia))
+  }
+  if (fechaConMeses(meses) > fin.getTime()) meses -= 1
+
+  const diasDesdeSemanas = diasTotales % 7
+  const diasDesdeMeses = Math.floor((fin.getTime() - fechaConMeses(meses)) / diaMs)
+  return {
+    dias: diasTotales,
+    semanas: Math.floor(diasTotales / 7),
+    diasDesdeSemanas,
+    meses,
+    diasDesdeMeses,
+  }
+}
+
+function mensajeTiempoDesdeRegistro(fecha) {
+  const tiempo = calcularTiempoDesdeRegistro(fecha)
+  if (!tiempo) return 'No se pudo calcular el tiempo desde el último registro.'
+  if (tiempo.futuro) return 'La fecha del último registro es posterior a hoy.'
+
+  const semanas = `${tiempo.semanas} semana${tiempo.semanas !== 1 ? 's' : ''}${tiempo.diasDesdeSemanas ? ` y ${tiempo.diasDesdeSemanas} día${tiempo.diasDesdeSemanas !== 1 ? 's' : ''}` : ''}`
+  const meses = `${tiempo.meses} mes${tiempo.meses !== 1 ? 'es' : ''}${tiempo.diasDesdeMeses ? ` y ${tiempo.diasDesdeMeses} día${tiempo.diasDesdeMeses !== 1 ? 's' : ''}` : ''}`
+  return `Han transcurrido ${tiempo.dias} día${tiempo.dias !== 1 ? 's' : ''} en total; es decir, ${semanas}, o ${meses}, desde el último ejercicio.`
+}
+
 function semanaLimites(d = hoy()) {
   const dow = d.getDay(), diff = dow === 0 ? -6 : 1 - dow
   const lun = new Date(d); lun.setDate(d.getDate() + diff)
@@ -403,6 +446,12 @@ export default function App() {
         <Stat label={MESES[ahora.getMonth()]}      sub="este mes"     value={porMes.length}    color="var(--sage)" />
         <Stat label="Esta semana"                  sub="d&iacute;as activos" value={porSemana.length} color="var(--gold)" />
       </div>
+
+      {registros.length > 0 && (
+        <div style={{ padding:'12px 18px', background:'#fff176', borderBottom:'1px solid var(--border)', borderLeft:'3px solid var(--sage)', fontSize:15, fontWeight:700, color:'var(--ink2)', lineHeight:1.5, textAlign:'center' }}>
+          {mensajeTiempoDesdeRegistro(registros[0].fecha)}
+        </div>
+      )}
 
       <nav style={{ display:'flex', borderBottom:'2px solid var(--ink)', background:'var(--cream)' }}>
         {[{id:'registrar',label:'Registrar'},{id:'anio',label:'A&ntilde;o'},{id:'mes',label:'Mes'},{id:'semana',label:'Semana'}].map(t => (
